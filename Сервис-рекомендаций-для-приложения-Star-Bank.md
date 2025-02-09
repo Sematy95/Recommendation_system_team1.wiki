@@ -22,6 +22,43 @@
 ### Интеграция с Telegram:
 com.github.pengrad: Библиотека Java, обеспечивающая удобную интеграцию с Telegram API для создания и управления Telegram-ботами.
 
+# Развёртывание приложения
+1. Установка и настройка СУБД PostgreSQL
+* Создание пользователя:
+
+```$ sudo -u postgres createuser <username>```
+
+* Создание базы данных:
+
+```$ sudo -u postgres createdb <dbname>```
+
+* Создание пароля для пользователя:
+
+```$ sudo -u postgres psql```
+
+```psql=# alter user <username> with encrypted password '<password>';```
+
+* Предоставление привилегий пользователя к базе данных:
+
+```psql=# grant all privileges on database <dbname> to <username> ;```
+
+2. Клонировать репозиторий
+* С помощью консоли:
+
+`git clone https://github.com/Sematy95/Recommendation_system_team1`
+
+* С помощью IntelliJ IDEA (Project from VCS)
+3. Открыть проект через IntelliJ IDEA
+4. Изменить параметры подключения к базе данных и токен telegram bot
+
+```spring.datasource.url= jdbc:postgresql://[host]:[port]/[db_name]```
+
+```spring.datasource.username=[db_user]```
+
+```spring.datasource.password=[db_password]```
+
+```telegram.bot.token=[telegramBot_token]```
+
 ## Структура приложения
 Структура приложения включает в себя несколько функциональных решений:
 * Динамические правила. Подразумевается, что правила для рекомендаций могут изменяться и обновляться без необходимости изменения кода приложения. Это обеспечивается хранением правил в базе данных.
@@ -53,12 +90,12 @@ com.github.pengrad: Библиотека Java, обеспечивающая уд
 ## Реализация общей функциональности приложения
 
 Содержит следующие методы:
-1. Поиск рекомендаций через БД Н2 для определённого пользователя. Рекомендации хранятся в сервисе приложения. На вход подаёётся id рекоммендации. 
+1. Поиск рекомендаций по ID пользователя.
 
 | Запрос | Статус | Значение | Выходной параметр | Этап ТЗ |                                        
 |--------|--------|----------|-------------------|---------|
-| `GET//recommendation/test/{id}` | 200 | [Ok](https://datatracker.ietf.org/doc/html/rfc7231#section-6.3.1) | List<RecommendationObject> | 1 |
-| `GET//recommendation/test/{id}` | 200 | [Ok](https://datatracker.ietf.org/doc/html/rfc7231#section-6.3.1) | List<RecommendationObject> Empty | 1 |
+| `GET /recommendation/{id}` | 200 | [Ok](https://datatracker.ietf.org/doc/html/rfc7231#section-6.3.1) | ResponseForUser | 1 |
+| `GET /recommendation/{id}` | 200 | [Ok](https://datatracker.ietf.org/doc/html/rfc7231#section-6.3.1) | ResponseForUser | 1 |
 
 Пример JSON на выходе: 
 
@@ -81,8 +118,70 @@ recommendation: {name='Простой кредит', id='4c07bde5-8801-4518-a93d
 ]
 ```
 
-2. Поиск первой найденной суммы транзакции в БД Н2 для определённого клиента. На вход подаётся id клиента.
+2. Список транзакций по ID пользователя.
 
 | Запрос | Статус | Значение | Ответ | Этап ТЗ |                                        
 |--------|--------|----------|-------------------|---------|
-| `GET//recommendation/{id}` | 200 | [Ok](https://datatracker.ietf.org/doc/html/rfc7231#section-6.3.1) | int amount | 1 |
+| `GET /transaction/{id}` | 200 | [Ok](https://datatracker.ietf.org/doc/html/rfc7231#section-6.3.1) | List<Transaction> | 1 |
+
+3. Реализация динамических правил.
+
+| Запрос | Статус | Значение | Выходной параметр | Этап ТЗ |                                        
+|--------|--------|----------|-------------------|---------|
+| `POST /rule` | 200 | [Ok](https://datatracker.ietf.org/doc/html/rfc7231#section-6.3.1) | RequestBody DynamicRule | 2 |
+
+Пример выходных параметров при записи рекомендации "Простой кредит" со своим динамическим правилом:
+```
+{
+    "product_name": "Простой кредит", //Имя продукта, который мы рекомендуем
+    "product_id": "ab138afb-f3ba-4a93-b74f-0fcee86d447f", //id продукта, который мы рекомендуем
+    "product_text": "<текст рекомендации>",
+    "rule": [
+        {
+            "query": "USER_OF",
+            "arguments": [
+                `"CREDIT"`
+            ],
+            "negate": true
+        },
+        {
+            "query": "TRANSACTION_SUM_COMPARE_DEPOSIT_WITHDRAW",
+            "arguments": [
+                "DEBIT",
+                ">"
+            ],
+            "negate": false
+        },
+        {
+            "query": "TRANSACTION_SUM_COMPARE",
+            "arguments": [
+                "DEBIT",
+                "DEPOSIT",
+                ">",
+                "100000"
+            ],
+            "negate": false
+        }
+    ]
+}
+```
+
+4. Удаление рекомендации по ID рекомендации.
+
+| Запрос | Статус | Значение | Выходной параметр | Этап ТЗ |                                        
+|--------|--------|----------|-------------------|---------|
+| `DELETE /rule/{id}` | 204 | [Ok](https://datatracker.ietf.org/doc/html/rfc7231#section-6.3.5) | true | 2 |
+| `DELETE /rule/{id}` | 400 | [Ok](https://datatracker.ietf.org/doc/html/rfc7231#section-6.5.1) | false | 2 |
+
+5. Статистика полученных рекомендаций
+
+| Запрос | Статус | Значение | Выходной параметр | Этап ТЗ |                                        
+|--------|--------|----------|-------------------|---------|
+| `GET /rule/stats` | 200 | [Ok](https://datatracker.ietf.org/doc/html/rfc7231#section-6.3.1) | List<StatisticObject> | 3 |
+| `GET /rule/stats` | 200 | [Ok](https://datatracker.ietf.org/doc/html/rfc7231#section-6.3.1) | Empty | 3 |
+
+6. Сервисная функция очистки кеша
+
+| Запрос | Статус | Значение | Выходной параметр | Этап ТЗ |                                        
+|--------|--------|----------|-------------------|---------|
+| `POST /management/clear-caches` | 200 | [Ok](https://datatracker.ietf.org/doc/html/rfc7231#section-6.3.1) | - | 3 |
